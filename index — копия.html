@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мониторинг ПК</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e2f;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { text-align: center; color: #4db8ff; }
+        #status { text-align: center; font-weight: bold; margin-bottom: 20px; }
+        
+        /* Сетка для карточек ПК */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+        }
+        
+        /* Карточка отдельного компьютера */
+        .card {
+            background-color: #2a2a40;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            border: 1px solid #3a3a50;
+        }
+        .card h3 { margin-top: 0; color: #ffb86c; }
+        
+        /* Экран трансляции */
+        .screen {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background-color: #000;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            object-fit: cover;
+            border: 1px solid #555;
+        }
+        
+        /* Текстовые метрики */
+        .metrics { font-size: 14px; margin-bottom: 15px; }
+        .metrics span { font-weight: bold; color: #50fa7b; }
+        
+        /* Кнопка управления */
+        .btn {
+            width: 100%;
+            padding: 10px;
+            background-color: #ff5555;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .btn:hover { background-color: #ff3333; }
+    </style>
+</head>
+<body>
+
+    <h1>Панель Управления ПК</h1>
+    <div id="status">Подключение к серверу... 🔄</div>
+    
+    <div class="grid" id="pc-container">
+        </div>
+
+    <script>
+        // ВНИМАНИЕ: Замените URL на ваш домен, который вы настроили в Cloudflare!
+        // Не забудьте указать тот же токен, что и в Python-коде сервера.
+        const WS_URL = "wss://monitor.cplvl.ru/ws/dashboard?token=super_secret_token_123";
+        
+        const ws = new WebSocket(WS_URL);
+        const container = document.getElementById('pc-container');
+        const statusDiv = document.getElementById('status');
+
+        // Обработка статуса подключения
+        ws.onopen = () => {
+            statusDiv.innerText = "Связь с сервером установлена 🟢";
+            statusDiv.style.color = "#50fa7b";
+        };
+        ws.onclose = () => {
+            statusDiv.innerText = "Сервер недоступен 🔴";
+            statusDiv.style.color = "#ff5555";
+        };
+
+        // Прием данных от сервера
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            
+            // Если сообщение пришло от одного из ПК
+            if (data.source === "pc") {
+                updatePC(data.pc_id, data.payload);
+            }
+        };
+
+        // Функция обновления/создания карточки ПК
+        function updatePC(pcId, payload) {
+            let card = document.getElementById(`pc-${pcId}`);
+            
+            // Если этот ПК подключился впервые, создаем для него карточку
+            if (!card) {
+                card = document.createElement('div');
+                card.className = 'card';
+                card.id = `pc-${pcId}`;
+                card.innerHTML = `
+                    <h3>Компьютер: ${pcId}</h3>
+                    <img class="screen" id="screen-${pcId}" src="" alt="Ожидание изображения...">
+                    <div class="metrics">
+                        ЦП: <span id="cpu-${pcId}">0</span>% | 
+                        ОЗУ: <span id="ram-${pcId}">0</span>%
+                    </div>
+                    <button class="btn" onclick="sendCommand('${pcId}', 'press_F2')">Нажать F2</button>
+                `;
+                container.appendChild(card);
+            }
+            
+            // Обновляем метрики, если они есть
+            if (payload.cpu !== undefined) document.getElementById(`cpu-${pcId}`).innerText = payload.cpu;
+            if (payload.ram !== undefined) document.getElementById(`ram-${pcId}`).innerText = payload.ram;
+            
+            // Обновляем картинку (ожидаем картинку в формате Base64)
+            if (payload.screen) {
+                document.getElementById(`screen-${pcId}`).src = "data:image/jpeg;base64," + payload.screen;
+            }
+        }
+
+        // Отправка команд на конкретный ПК
+        function sendCommand(pcId, commandAction) {
+            const message = {
+                target_pc: pcId,
+                command: { action: commandAction }
+            };
+            ws.send(JSON.stringify(message));
+            console.log(`Отправлено: ${commandAction} на ${pcId}`);
+        }
+    </script>
+
+</body>
+</html>
